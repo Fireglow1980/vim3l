@@ -1,88 +1,80 @@
-# Stage73 — CompactDex/VDEX patch investigation
+# Stage73 — исследование бинарного патча CompactDex/VDEX
 
-## Objective
+## Цель
+Определить, можно ли реализовать рассмотренное исправление изоляции CertificateMonitor узким бинарным патчем точных framework-артефактов V251211 без полной пересборки Android.
 
-Determine whether a narrowly scoped binary patch can implement the reviewed CertificateMonitor isolation fix on exact V251211 framework artifacts without a full Android rebuild.
+Метод экспериментальный. Его запуск и установка **не разрешены**.
 
-This method is experimental and is not approved for execution or installation.
-
-## Reported inputs
-
+## Заявленные входные файлы
 - stage53_vdex_output/services_classes.cdex
 - stage_device_V251211_framework/oat_arm64/services.vdex
 - build_patch_v251211.py
 - verify_patch_v2.py
 - disasm.log
 
-The files themselves are not currently stored in this repository. Their provenance must be verified before analysis.
+Сами файлы в этот репозиторий не включены. Их происхождение необходимо подтвердить до анализа.
 
-## Critical unresolved constant
+## Критически важная неподтверждённая константа
+`DISM_BASE_OFFSET = 0x14DF48` перенесена как предположение из старого процесса Stage67. Это **не подтверждённое смещение для V251211**.
 
-DISM_BASE_OFFSET = 0x14DF48 was carried forward as an assumption from an older Stage67 workflow. It is not a verified V251211 offset.
+Колонка адресов дизассемблера интерпретировалась как смещения в 16-битных DEX code units на основании переходов между инструкциями. Это может объяснять единицы измерения колонки, но не устанавливает отображение смещения относительно метода в смещение файла CDex.
 
-A disassembly column was interpreted as DEX 16-bit code-unit offsets based on instruction-width transitions. That may explain the column's unit, but it does not establish the mapping from a method-relative code-unit offset to a CDex file offset.
+Нельзя смешивать следующие пространства адресов:
+1. адрес, отображаемый дизассемблером;
+2. смещение в 16-битных code units внутри потока инструкций;
+3. байтовое смещение внутри code_item;
+4. смещение файла внутри CompactDex;
+5. смещение внутри встроенного payload VDEX.
 
-Keep these address spaces distinct:
-1. disassembler display address;
-2. DEX code-unit offset within the instruction stream;
-3. byte offset within a code_item;
-4. file offset within CompactDex;
-5. offset within an embedded VDEX payload.
+Правильное отображение требует структурной идентификации целевого метода и его code_item, а не слепого поиска байтовой последовательности.
 
-A correct mapping requires structural identification of the target method and its code_item, not a blind byte-pattern search.
+## Почему совпадения 34 байт недостаточно
+Нахождение EXPECTED_ORIG (34 байта) по предполагаемому адресу доказывает только наличие такой последовательности. Оно не доказывает, что:
+- байты принадлежат нужному методу;
+- найден именно code_item этого метода;
+- арифметика базового смещения дизассемблера верна;
+- границы code_item и метаданные registers/ins/outs корректны;
+- заменяющие инструкции семантически правильны;
+- вспомогательные таблицы CompactDex, смещения и метаданные VDEX останутся корректными после изменения.
 
-## Why a 34-byte match is insufficient
+Если найдено несколько вхождений, нужно перечислить и структурно классифицировать каждое.
 
-Finding EXPECTED_ORIG (34 bytes) at a candidate offset only proves that the sequence exists there. It does not prove that:
-- the bytes belong to the intended method;
-- the candidate is the method's code_item;
-- disassembler-base arithmetic is correct;
-- code_item boundaries and register/ins/outs metadata are valid;
-- replacement instructions are semantically correct;
-- CompactDex auxiliary tables, offsets, and VDEX metadata remain valid after modification.
+## Обязательные проверки Stage73.3
+Только чтение:
+1. Зафиксировать абсолютный путь, размер, SHA-256 и происхождение каждого входного файла.
+2. Определить версию VDEX по фактическим байтам заголовка.
+3. Разобрать структуру VDEX и определить границы встроенного DEX/CDex по формату соответствующей версии Android 9.
+4. Проверить, соответствует ли отдельный CDex встроенному payload, либо описать точное преобразование.
+5. Найти все вхождения EXPECTED_ORIG и показать окружающие байты.
+6. Независимым от builder парсером/дизассемблером определить целевой метод и code_item.
+7. Согласовать пространства адресов и подтвердить либо отвергнуть 0x14DF48.
+8. Проверить verifier: поиск байтов сам по себе не подтверждает структурную корректность.
 
-If multiple occurrences exist, enumerate and structurally classify all of them.
+Допустимые вердикты:
+- **OFFSET CONFIRMED** — отображение целевого метода и code_item доказано.
+- **OFFSET REJECTED** — данные доказывают, что значение неверно.
+- **OFFSET UNPROVEN** — данных недостаточно.
 
-## Required Stage73.3 checks
+## Дополнительные требования до любого офлайн-теста патча
+Даже после подтверждения смещения необходимо проверить:
+- заголовок CompactDex и обработку вспомогательных секций;
+- границы метода/code_item и кодирование инструкций;
+- регистры, invoke-формы, ссылки на методы/поля/строки;
+- string_ids и кодирование string_data_item, включая длины ULEB128;
+- map/list и согласованность смещений;
+- ссылки try/catch и debug-info;
+- заголовок VDEX, границы встроенного payload, контрольные суммы и метаданные конкретной версии;
+- допустимость увеличения кода и все затронутые смещения;
+- результат независимым парсером и дизассемблером.
 
-Read-only:
-1. Record absolute path, byte size, SHA-256, and provenance for each input.
-2. Identify VDEX version from actual header bytes.
-3. Parse VDEX layout and identify embedded DEX/CDex boundaries using the matching Android 9 format.
-4. Verify whether standalone CDex corresponds to embedded payload or document the exact transformation.
-5. Enumerate every EXPECTED_ORIG occurrence and show surrounding bytes.
-6. Identify the target method and code_item using a parser/disassembler independent of the builder.
-7. Reconcile address spaces and derive or reject 0x14DF48.
-8. Review verifier; byte-search-only checks are insufficient to establish structural correctness.
+Подтверждённое смещение — необходимое, но далеко не достаточное условие безопасного бинарного патча.
 
-Allowed offset verdicts:
-- OFFSET CONFIRMED — target method and code_item mapping proven.
-- OFFSET REJECTED — evidence proves the value is wrong.
-- OFFSET UNPROVEN — available evidence is insufficient.
+## Предупреждение о старом Stage67
+Старый build_patch.py был проверен и содержал серьёзные проблемы: предположения о плоских таблицах строк/указателей, неподтверждённое отображение смещений CompactDex, сомнительную логику вставки в VDEX, отсутствие обработки метаданных целостности и вероятную ошибку с неопределённой переменной/регистром имени. Скрипт относился к V200918 и не должен использоваться для V251211.
 
-## Additional requirements before any offline patch test
+Эти замечания относятся к старому скрипту Stage67 и автоматически не переносятся на build_patch_v251211.py. Новый builder необходимо проверить отдельно.
 
-Even if the offset is confirmed, review:
-- CompactDex header and auxiliary-section handling;
-- method/code_item boundaries and instruction encoding;
-- registers, invoke forms, method/field/string references;
-- string_ids and string_data_item encoding, including ULEB128 lengths;
-- map/list and offset consistency;
-- try/catch and debug-info references;
-- VDEX header, embedded payload boundaries, checksums, and version-specific metadata;
-- legality of code growth and all affected offsets;
-- output verification with an independent parser and disassembler.
+## Запрет на выполнение
+Не запускать pre_build_check.py, если он изменяет скрипты или другие файлы. Не запускать build_patch_v251211.py до завершения структурной проверки и отдельного разрешения на контролируемый офлайн-тест.
 
-A valid offset is necessary but far from sufficient for a safe binary patch.
-
-## Legacy Stage67 warning
-
-An older build_patch.py was reviewed and found to contain serious issues: assumptions about flat string/pointer tables, unproven CompactDex offset mapping, questionable VDEX splice logic, omitted integrity-metadata handling, and an apparent undefined/capitalization variable error path. That script was described as V200918-specific and must not be reused for V251211.
-
-These findings apply to the legacy Stage67 script, not automatically to build_patch_v251211.py. The new builder must be audited independently.
-
-## Execution gate
-
-Do not run pre_build_check.py if it mutates scripts or other files. Do not run build_patch_v251211.py until a controlled offline test is explicitly authorized after structural review.
-
-No device writes, system partition replacement, firmware repack, or flashing is authorized.
+Запись на устройство, замену системных разделов, repack прошивки и прошивку не выполнять.

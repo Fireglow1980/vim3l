@@ -1,37 +1,32 @@
-# Khadas VIM3L — Android 9 stability investigation
+# Khadas VIM3L — исследование и исправление ANR Android 9
 
-This repository is the durable project notebook for diagnosing and fixing recurring ANRs on a Khadas VIM3L running Android 9 (64-bit).
+Репозиторий содержит русскоязычную техническую документацию по диагностике повторяющихся ANR на Khadas VIM3L и проверке вариантов исправления.
 
-## Objective
+## Цель проекта
 
-Resolve the confirmed system_server deadlock involving CertificateMonitor and KeyChain.bindAsUser() on the V251211 build, preferably without a full Android rebuild.
+Устранить взаимную блокировку в Android 9 на установленной прошивке V251211 с минимальным риском и без полной пересборки системы, если это технически возможно.
 
-## Current status
+## Текущий результат
 
-- ANR mechanism: CONFIRMED from collected traces and Android 9 source-path analysis.
-- Exact frameworks/base source correspondence to V251211: PROBABLE / HIGH, not proven.
-- Stage72 source mitigation: reviewed, not declared build-ready.
-- Stage73 CompactDex/VDEX patch: under audit, not build-ready.
-- DISM_BASE_OFFSET = 0x14DF48: UNPROVEN pending structural Stage73.3 verification.
-- No patched binaries are approved for installation. No device write, repack, build, or flash is authorized.
+**Подтверждённая схема ANR:** main thread ожидает BackgroundThread через `GnssGeofenceProvider.runOnHandlerThread()`, а BackgroundThread блокируется в `KeyChain.bindAsUser()` из цепочки `CertificateMonitor`. Callback KeyChain должен обрабатываться main thread, что замыкает цикл ожидания.
 
-See PROJECT_STATUS.md and docs/ for the technical handoff.
+**Исправление пока не внедрено.** Исходный патч Stage72 рассматривается как кандидат. Бинарный CompactDex-патч Stage73 не доказан и запускать его пока нельзя.
 
-## Device summary
+## Навигация
 
-- Board: Khadas VIM3L
-- SoC: Amlogic S905D3; GPU: Mali-G31
-- Android 9 / API 28 / arm64
-- Kernel 4.9.113
-- Reported build display: VIM3L-Android-9-64bit-V251211
-- Historical ADB serial: c8631471d530
+- [Текущий статус проекта](PROJECT_STATUS.md)
+- [Подтверждённая механика ANR](docs/ANR_ROOT_CAUSE.md)
+- [Исходный патч Stage72](docs/STAGE72_SOURCE_PATCH.md)
+- [Бинарный патч Stage73](docs/STAGE73_BINARY_PATCH.md)
+- [Правила безопасности и доказательности](docs/SAFETY_AND_EVIDENCE.md)
+- [Журнал изменений](CHANGELOG.md)
 
-The collected system fingerprint identifies OnePlus 6 / Android 8.1, while the vendor fingerprint identifies Khadas Android 9. Do not ignore this mismatch. The firmware installed during the historical ANR window is not conclusively known.
+## Принципы работы
 
-## Evidence discipline
+- Только проверяемые факты; гипотезы явно маркируются.
+- Не запускать непроверенные патчеры.
+- Не изменять системные разделы и не прошивать устройство без отдельного согласования.
+- Не публиковать приватные дампы, серийные номера и проприетарные бинарники.
+- Сначала доказать корректность офлайн-изменения, затем отдельно обсуждать тестирование на устройстве.
 
-Label claims CONFIRMED, PROBABLE, UNPROVEN, REJECTED, UNKNOWN, or NOT TESTED. A matching byte sequence or successful script exit is not proof of binary structural correctness.
-
-## Repository hygiene
-
-Commit reviewed documentation, source diffs, scripts, and provenance manifests. Do not commit proprietary firmware images, extracted ODEX/VDEX/ART/CDex payloads, device backups, credentials, private keys, or personal data. A documentation commit never authorizes a build, install, or flash.
+Подробности и ограничения указаны в документации.

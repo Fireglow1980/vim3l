@@ -1,10 +1,11 @@
-# Changelog
+# Журнал изменений
 
-## 2026-12-04 — Initial project documentation
+## 4 декабря 2026 года — начальная документация проекта
 
-- Established this repository as the durable handoff for the Khadas VIM3L Android 9 ANR investigation.
-- Recorded the CertificateMonitor / KeyChain mutual-wait mechanism and evidence limitations.
-- Recorded Stage42–72 source investigation and patch-review status.
-- Recorded Stage73 CompactDex/VDEX audit scope and the unproven DISM_BASE_OFFSET = 0x14DF48 assumption.
-- Added provenance, evidence-label, repository-hygiene, and device-safety rules.
-- No firmware binaries, generated patch outputs, or device data were committed.
+- Репозиторий закреплён как постоянная точка передачи материалов расследования ANR на Khadas VIM3L с Android 9.
+- Зафиксирован механизм взаимной блокировки CertificateMonitor / KeyChain и ограничения доказательств.
+- Записана история исследования исходников Stage42–72 и статус проверки патча.
+- Зафиксированы область аудита CompactDex/VDEX Stage73 и неподтверждённое предположение DISM_BASE_OFFSET = 0x14DF48.
+- Добавлены правила проверки происхождения файлов, маркировки достоверности, безопасности устройства и публикации.
+- Прошивки, бинарные артефакты, результаты патчинга и пользовательские данные не публиковались.
+- Документы репозитория переведены на русский язык.
